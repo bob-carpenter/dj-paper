@@ -404,7 +404,7 @@
         }
       },
       jax: {
-        code: ['# group: (N,) 0-based; X: (N, P); beta: (G, P)', 'mu = jnp.sum(X * beta[group], axis=-1)'],
+        code: ['# group: (N,) 0-based; X: (N, P); beta: (G, P)', 'mu = jnp.sum(X * beta[group], axis=-1)', 'lp += normal(y, mu, sigma)'],
         blocks: blocks('j'),
         frames: function () {
           var R = new Rec(), cur = [], n;

@@ -1371,6 +1371,7 @@ for (n in 1:N)
 ```python
 # group: (N,) 0-based; X: (N, P); beta: (G, P)
 mu = jnp.sum(X * beta[group], axis=-1)
+lp += normal(y, mu, sigma)
 ```
 
 ```{=html}
@@ -1381,7 +1382,8 @@ mu = jnp.sum(X * beta[group], axis=-1)
 
 Looking up group coefficients. Stan reads the row `beta[group[n]]` once per loop iteration. `beta[group]`
 gathers the rows of all observations in one operation, for groups of any size, and multiplying by `X`
-and summing each row gives all of `mu` at once.
+and summing each row gives all of `mu` at once. `normal` then adds the log densities of all observations
+to `lp` in one call.
 [Switch between the views with the buttons: compare the Stan and JAX code, or step through the Stan loop or the JAX version.]{.content-visible when-format="html:js"}
 :::
 
