@@ -39,12 +39,12 @@ eval "$($HOME/miniconda3/bin/conda shell.zsh hook)"
 ```
 If installed with Homebrew:
 ```
-eval "$(/opt/homebrew/bin/conda shell.zsh hook)" 
+eval "$(/opt/homebrew/bin/conda shell.zsh hook)"
 ```
 
 4. Create the environment with `mamba`.
 ```bash
-mamba env create -f environment.yml 
+mamba env create -f environment.yml
 ```
 
 5.  Activate the environment with `conda`.
@@ -52,27 +52,12 @@ mamba env create -f environment.yml
 conda activate template-python
 ```
 
-6. Install `python` for this environment.
+6. Install the `ipython` kernel for this environment.
 ```bash
 python -m ipykernel install --user --name template-python --display-name "Python (template-python)"
 ```
 
-7. Install CmdStan using CmdStanPy.
-```bash
-python -m cmdstan_env
-```
-CmdStan should be installed inside the active conda environment, not in CmdStanPy's default `~/.cmdstan` directory.  This keeps the compiled Stan executables aligned with the dynamic libraries from the `template-python` environment.
-
-**CmdStan troubleshooting**
-
-If a Stan model was compiled before changing environments or toolchains, remove the generated executable so that it will rebuild on the next render.
-If CmdStan itself was built before a macOS or Xcode command line tools change, rebuild CmdStan.
-```
-rm -f linear-regression
-python -c "import cmdstan_env; cmdstan_env.configure_cmdstan()"
-```
-
-8. Render the document.
+7. Render the document.
 ```bash
 quarto render
 ```

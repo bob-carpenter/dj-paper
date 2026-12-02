@@ -555,13 +555,6 @@ We will use the Python interface CmdStanPy [@stan2024csp], which makes an extern
 ```{python python-code}
 #| code-fold: false
 import cmdstanpy as csp
-from cmdstan_env import configure_cmdstan, cmdstan_model
-
-configure_cmdstan()
-```
-
-
-```{python python-code}
 import logging
 csp.utils.get_logger().setLevel(logging.ERROR)
 ```
@@ -572,7 +565,7 @@ Once CmdStan is installed, transpiling the model to C++ and compiling the C++ is
 
 ```{python python-code}
 #| code-fold: false
-m = cmdstan_model("examples/linear-regression.stan")
+m = csp.CmdStanModel(stan_file="examples/linear-regression.stan")
 ```
 
 ## Sampling
