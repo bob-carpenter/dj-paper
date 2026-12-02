@@ -1,4 +1,4 @@
-name: Main Workflows
+name: Build computo document
 
 on:
   schedule:
