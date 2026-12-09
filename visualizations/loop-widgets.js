@@ -5,6 +5,16 @@
  * Bits". Each figure steps through a Stan loop one scalar write at a time,
  * and through the JAX version one array operation at a time.
  *
+ * An example with a `both` entry (multilevel-ar) has no loop: its Stan and JAX
+ * programs make the same array operations in the same order. It steps through
+ * both programs at once and highlights the matching lines of each.
+ *
+ * An example with a `views` list (unroll) has its own views in place of
+ * `stan` and `jax`: one entry per view, with its button label and code title
+ * (label), code, blocks and frames. Its div holds one code block per view, in
+ * that order, and names their titles for the PDF (data-titles="A|B|C", read by
+ * compare-code.lua). unroll compares three JAX versions of one loop.
+ *
  * Usage (any HTML page, including Quarto HTML output):
  *
  *   <div class="loop-widget" data-example="where"></div>
@@ -28,10 +38,11 @@
  * widget's own copy. Without code blocks, the widget draws the code itself.
  *
  * Options, as data attributes on the div:
- *   data-example  where, cumsum, gather, vmap-ode, slicing, recurrence
- *                 or lagged-sum                             (required)
- *   data-mode     "code" (Stan and JAX code side by side), "stan" or "jax"
- *                                                           (default "code")
+ *   data-example  where, cumsum, gather, vmap-ode, slicing, recurrence,
+ *                 lagged-sum, multilevel-ar or unroll       (required)
+ *   data-mode     "code" (Stan and JAX code side by side), "stan" or "jax",
+ *                 "both" for multilevel-ar, or one of an example's own
+ *                 views (unroll: loop, fori, vec)          (default "code")
  *   data-step     starting step, a number or "end"          (default 0)
  *   data-static   hide the controls (for print and screenshots)
  *
@@ -65,8 +76,8 @@
     // Side by side when both blocks fit, one above the other when they do not. Side by side, the columns are equally
     // wide when each block fits in half the width; otherwise the wider block keeps its width and the other takes the
     // rest. (A flex item's automatic minimum width is its longest code line, capped at the max-width of 100%.)
-    '.lw-compare{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}',
-    '.lw-compare>div{flex:1 1 0;min-width:auto;max-width:100%}',
+    '.lw-compare,.lw-bcode{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}',
+    '.lw-compare>div,.lw-bcode>div{flex:1 1 0;min-width:auto;max-width:100%}',
     '.lw-ctitle{font-size:12px;font-weight:600;color:var(--lw-text-2);margin:0 0 6px}',
     // The page's own code blocks: Quarto styles them; keep the page's size, drop their outer margins.
     '.lw-qcode{font-size:var(--bs-body-font-size,1rem)}',
@@ -109,6 +120,10 @@
     '.lw-state{font-size:13px;line-height:1.6;color:var(--lw-text-2);margin:10px 0 0;min-height:3.2em}',
     '.lw-steps{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:1rem 0 0}',
     '.lw-prog{font-size:13px;color:var(--lw-text-3);margin-left:4px}',
+    // Stepping through both programs: the arrays on top (a wide block takes a row of its own), then both programs.
+    '.lw-bgrid{display:flex;flex-wrap:wrap;column-gap:32px;align-items:flex-start}',
+    '.lw-bgrid>.lw-wide{flex:1 1 100%}',
+    '.lw-bcode{margin-top:1rem}',
     '.lw[data-static] .lw-top,.lw[data-static] .lw-steps,.lw[data-static] .lw-state{display:none}',
     '@media (prefers-reduced-motion:reduce){.lw-cell{transition:none}}'
   ].join('\n');
@@ -152,7 +167,9 @@
   Rec.prototype.snap = function (o) {
     var c = {}, k;
     for (k in this.cells) c[k] = this.cells[k];
-    this.frames.push({ cells: c, line: o.line || [], text: o.text || '', cur: o.cur || [], hl: o.hl || [] });
+    // line: the highlighted lines of the Stan code, or of the only code shown; jline: those of the JAX code,
+    // when both are shown.
+    this.frames.push({ cells: c, line: o.line || [], jline: o.jline || [], text: o.text || '', cur: o.cur || [], hl: o.hl || [] });
   };
 
   var SWATCH = {
@@ -174,7 +191,7 @@
 
   function blocksHTML(blocks, f, cw) {
     return blocks.map(function (b) {
-      var h = '<div class="lw-block">';
+      var h = '<div class="lw-block' + (b.wide ? ' lw-wide' : '') + '">';
       if (b.title) h += '<div class="lw-btitle">' + esc(b.title) + '</div>';
       // labelw: a shared minimum width for the row labels, so that blocks with as many columns line up.
       var lw = b.labelw ? 'minmax(' + b.labelw + ',max-content)' : 'max-content';
@@ -207,12 +224,16 @@
 
   /* ---------- code blocks written in the page ---------- */
 
-  // Quarto code blocks inside the widget div, by language: stan, and python for JAX.
-  function takeBlocks(root) {
-    var out = {};
+  // Quarto code blocks inside the widget div, by language: stan, and python for JAX. An example with its own views
+  // (ex.views) takes the blocks in order, one per view.
+  function takeBlocks(root, ex) {
+    var out = {}, i = 0;
     root.querySelectorAll('div.sourceCode').forEach(function (div) {
       var pre = div.querySelector('pre.sourceCode'), m = null;
-      if (pre && pre.classList.contains('stan')) m = 'stan';
+      if (ex.views) {
+        if (pre && i < ex.views.length) m = ex.views[i++];
+      }
+      else if (pre && pre.classList.contains('stan')) m = 'stan';
       else if (pre && pre.classList.contains('python')) m = 'jax';
       if (!m || out[m]) return;
       var p = div.parentNode;
@@ -662,7 +683,222 @@
     };
   })();
 
+  // 8. Multilevel autoregression for people with different numbers of measurements: slices, keep, a gather.
+  // No loop: Stan and JAX make the same array operations in the same order, so one set of frames steps through
+  // both programs, and each frame highlights the matching lines of both (line: Stan, jline: JAX).
+  EX['multilevel-ar'] = (function () {
+    var n = [4, 2, 3], P = ['A', 'B', 'C'], KIND = ['z', 'd', 'b'];
+    var g = [], lab = [];
+    n.forEach(function (nj, j) { for (var t = 0; t < nj; t++) { g.push(j); lab.push(P[j].toLowerCase() + (t + 1)); } });
+    var N = g.length, J = n.length, pairs = range(N - 1);
+    var keep = pairs.filter(function (i) { return g[i] === g[i + 1]; }), M = keep.length;
+    var cross = pairs.filter(function (i) { return g[i] !== g[i + 1]; });
+    function term(i) { return lab[i] + '→' + lab[i + 1]; }
+    function given(R) {
+      lab.forEach(function (l, i) { R.set(key('s', 0, i), KIND[g[i]], l); R.set(key('s', 1, i), KIND[g[i]], P[g[i]]); });
+    }
+    var all = function (bid, r, cols) { return row(bid, r, cols || range(M)); };
+    return {
+      aria: 'Multilevel autoregression for people with different numbers of measurements, stacked into one vector. ' +
+            'Stan and JAX take the same two slices of the vector, keep the pairs within one person, compute the mean and ' +
+            'inertia of every person with one matrix product, and gather them for every pair.',
+      legend: [['z', 'person A (4 measurements)'], ['d', 'person B (2)'], ['b', 'person C (3)'],
+               ['x', 'pair across two people, dropped']],
+      still: { a: 'The pairs within each person and their coefficients, after the last step' },
+      stan: {
+        code: ['data {', '  int<lower=1> N, J, L;', '  array[N] int<lower=1, upper=J> g;', '  vector[N] y;',
+               '  matrix[J, L] U;', '  array[N - J] int<lower=1, upper=N - 1> keep;', '}',
+               'transformed data {', '  vector[N - J] y_now = y[2:N][keep];', '  vector[N - J] y_lag = y[1:(N - 1)][keep];',
+               '  array[N - J] int g_now = g[2:N][keep];', '}',
+               'parameters {', '  matrix[L, 2] Gamma;', '  matrix[J, 2] Z;', '  vector<lower=0>[2] tau;', '  real<lower=0> sigma;', '}',
+               'transformed parameters {', '  matrix[J, 2] theta', '      = U * Gamma + diag_post_multiply(Z, tau);', '}',
+               'model {', '  vector[N - J] mu = theta[g_now, 1];', '  vector[N - J] phi = theta[g_now, 2];',
+               '  to_vector(Gamma) ~ normal(0, 1);', '  to_vector(Z) ~ std_normal();', '  tau ~ normal(0, 1);',
+               '  sigma ~ exponential(1);', '  y_now ~ normal(mu + phi .* (y_lag - mu), sigma);', '}']
+      },
+      jax: {
+        code: ['def multilevel_ar(g, y, U, keep):', '    J, L = U.shape', '    y_now = y[1:][keep]', '    y_lag = y[:-1][keep]',
+               '    g_now = g[1:][keep]', '', '    parameters = {', "        'Gamma': real(shape=(L, 2)),", "        'Z': real(shape=(J, 2)),",
+               "        'tau': positive(shape=(2,)),", "        'sigma': positive(),", '    }', '',
+               '    def log_density(Gamma, Z, tau, sigma):', '        theta = U @ Gamma + Z * tau',
+               '        mu = theta[g_now, 0]', '        phi = theta[g_now, 1]', '        lp = 0',
+               '        lp += normal(Gamma, 0, 1)', '        lp += normal(Z, 0, 1)', '        lp += normal(tau, 0, 1)',
+               '        lp += exponential(sigma, 1)', '        lp += normal(y_now, mu + phi * (y_lag - mu), sigma)',
+               '        return lp', '', '    return Model(parameters, log_density)']
+      },
+      both: {
+        ms: 2400,
+        blocks: [
+          { id: 's', wide: true, title: 'all measurements in one vector, person by person', cols: N,
+            rows: [{ label: 'y' }, { label: 'g' }, { label: 'y[2:N] | y[1:]', at: pairs }, { label: 'y[1:(N-1)] | y[:-1]', at: pairs }] },
+          { id: 'p', title: 'the N − J = ' + M + ' pairs within one person', cols: M,
+            rows: [{ label: 'y_now' }, { label: 'y_lag' }, { label: 'g_now' }, { label: 'mu' }, { label: 'phi' }, { label: 'mean' }] },
+          { id: 't', title: 'theta: one row per person', cols: 2, head: ['mean', 'inertia'],
+            rows: P.map(function (p) { return { label: p }; }) }
+        ],
+        frames: function () {
+          var R = new Rec();
+          given(R);
+          R.snap({ line: [0, 1, 2, 3, 4, 5, 6], jline: [0, 1],
+            text: 'Three people with ' + n.join(', ').replace(/, (\d+)$/, ' and $1') + ' measurements, stacked into one vector y, person by ' +
+                  'person. g holds the person of each measurement (1 to J in Stan, 0 to J − 1 in JAX). Row labels give the Stan slice, then the JAX one.' });
+          pairs.forEach(function (i) { R.set(key('s', 2, i), KIND[g[i + 1]], lab[i + 1]); });
+          R.snap({ line: [8], jline: [2], cur: row('s', 2, pairs), hl: row('s', 0, pairs.map(function (i) { return i + 1; })),
+            text: 'y[2:N] in Stan, y[1:] in JAX: every measurement but the first. Its size, N − 1, follows from the data.' });
+          pairs.forEach(function (i) { R.set(key('s', 3, i), KIND[g[i]], lab[i]); });
+          R.snap({ line: [9], jline: [3], cur: row('s', 3, pairs), hl: row('s', 0, pairs),
+            text: 'y[1:(N − 1)] in Stan, y[:-1] in JAX: every measurement but the last. Each column of the two slices now holds ' +
+                  'a measurement and the one before it.' });
+          cross.forEach(function (i) { R.set(key('s', 2, i), 'x', lab[i + 1]); R.set(key('s', 3, i), 'x', lab[i]); });
+          keep.forEach(function (i, m) {
+            R.set(key('p', 0, m), KIND[g[i]], lab[i + 1]);
+            R.set(key('p', 1, m), KIND[g[i]], lab[i]);
+          });
+          R.snap({ line: [5, 8, 9], jline: [0, 2, 3], cur: all('p', 0).concat(all('p', 1)), hl: row('s', 2, keep).concat(row('s', 3, keep)),
+            text: 'keep selects the ' + M + ' pairs within one person; the pairs ' + cross.map(term).join(' and ') + ' cross from one ' +
+                  'person to the next and are dropped. All of this uses only the data, so it runs once, before sampling: in Stan\'s ' +
+                  'transformed data block, and in JAX before log_density.' });
+          keep.forEach(function (i, m) { R.set(key('p', 2, m), KIND[g[i]], P[g[i]]); });
+          R.snap({ line: [10], jline: [4], cur: all('p', 2), hl: row('s', 1, keep.map(function (i) { return i + 1; })),
+            text: 'The same slice and keep give the person of every pair.' });
+          P.forEach(function (p, j) { R.set(key('t', j, 0), KIND[j], 'μ' + p); R.set(key('t', j, 1), KIND[j], 'φ' + p); });
+          R.snap({ line: [19, 20], jline: [14], cur: row('t', 0, [0, 1]).concat(row('t', 1, [0, 1]), row('t', 2, [0, 1])),
+            text: 'One matrix product gives the mean and inertia of every person: the regression U·Gamma on the person predictors, ' +
+                  'plus the person\'s own deviation, Z with column k scaled by tau[k]. Stan writes this scaling as ' +
+                  'diag_post_multiply(Z, tau); JAX broadcasts tau over the rows of Z.' });
+          keep.forEach(function (i, m) {
+            R.set(key('p', 3, m), KIND[g[i]], 'μ' + P[g[i]]);
+            R.set(key('p', 4, m), KIND[g[i]], 'φ' + P[g[i]]);
+          });
+          R.snap({ line: [23, 24], jline: [15, 16], cur: all('p', 3).concat(all('p', 4)), hl: all('p', 2),
+            text: 'theta[g_now, 1] and theta[g_now, 2] (columns 0 and 1 in JAX) give every pair the mean and inertia of its person: ' +
+                  n.map(function (nj) { return nj - 1; }).join(', ').replace(/, (\d+)$/, ' and $1') + ' copies for the people with ' +
+                  n.join(', ').replace(/, (\d+)$/, ' and $1') + ' measurements, without padding. In the gradient, this gather becomes ' +
+                  'a scatter-add into the rows of theta.' });
+          R.snap({ line: [25, 26, 27, 28], jline: [18, 19, 20, 21],
+            text: 'The priors. Stan\'s distributions take vectors, so to_vector flattens the matrices Gamma and Z; JAX\'s normal ' +
+                  'takes arrays of any shape.' });
+          keep.forEach(function (i, m) { R.set(key('p', 5, m), KIND[g[i]], term(i)); });
+          R.snap({ line: [29], jline: [22], cur: all('p', 5), hl: all('p', 0).concat(all('p', 1), all('p', 3), all('p', 4)),
+            text: 'One vectorized normal adds the log densities of all N − J = ' + M + ' pairs, each given the measurement before it, ' +
+                  'whatever the number of measurements of each person.' });
+          return R.frames;
+        }
+      }
+    };
+  })();
+
+  // 9. Loop unrolling: three JAX versions of the loop of the AR(1) log density, and the recipe JAX writes for each, in
+  // the lines jax.make_jaxpr prints (Loop_unrolling_example/ checks the counts). A Python loop runs while JAX traces
+  // the function and writes a copy of its body for every n; fori_loop writes the body once and the compiled program
+  // runs it; the vectorized version evaluates all terms on two shifted views of y, as in example slicing.
+  EX.unroll = (function () {
+    var N = 6, M = N - 1, ns = range(N).slice(1), pairs = range(M);
+    var PER_COPY = 19, FORI = 31, VEC = [5, 1, 10];   // recipe lines: a copy of the loop body; fori_loop; y[:-1] and mu, y[1:], the rest
+    var VEC_TOTAL = VEC[0] + VEC[1] + VEC[2];
+    function term(n) { return 'y' + (n - 1) + '→y' + n; }
+    function data(R, bid) { range(N).forEach(function (i) { R.set(key(bid, 0, i), 'data', 'y' + i); }); }
+    function lines(R, bid, n) { R.set(key(bid + 'c', 0, 0), 'data', String(n)); }
+    function reads(bid, n) { return [key(bid, 0, n - 1), key(bid, 0, n)]; }
+    function blocks(bid, rows) {
+      return [{ id: bid, cols: N, rows: rows },
+              { id: bid + 'c', side: true, title: 'the recipe so far', cols: 1, labelw: '4em', rows: [{ label: 'lines' }] }];
+    }
+    var loopRows = [{ label: 'y' }, { label: 'term', at: ns }];
+    return {
+      aria: 'The loop of the AR(1) log density for N = ' + N + ', written three ways, and the recipe JAX writes for each. The ' +
+            'Python loop runs while JAX traces the function and writes a copy of its body for every n, ' + M * PER_COPY + ' lines; ' +
+            'fori_loop writes the body once and the compiled program runs it, ' + FORI + ' lines; the vectorized version ' +
+            'evaluates all terms on the shifted views y[1:] and y[:-1], ' + VEC_TOTAL + ' lines.',
+      views: ['loop', 'fori', 'vec'],
+      legend: [['data', 'y, data; the number of lines in the recipe'], ['b', 'view y[1:]'], ['d', 'view y[:-1]'],
+               ['z', 'log density term']],
+      still: { layout: 'row', steps: ['end', 'end', 'end'],
+               titles: ['(a) Python loop: ' + M * PER_COPY + ' lines', '(b) fori_loop: ' + FORI + ' lines',
+                        '(c) Vectorized: ' + VEC_TOTAL + ' lines'] },
+      loop: {
+        label: 'Python loop',
+        ms: 1300,
+        code: ['lp = 0.0', 'for n in range(1, N):', '    mu = alpha + beta * y[n - 1]', '    lp += normal(y[n], mu, sigma)'],
+        blocks: blocks('l', loopRows),
+        frames: function () {
+          var R = new Rec();
+          data(R, 'l');
+          lines(R, 'l', 0);
+          R.snap({ text: 'Python runs this loop while JAX traces log_density and writes the recipe. The loop never reaches ' +
+                         'the recipe; its body does, once for every pass.' });
+          ns.forEach(function (n) {
+            R.set(key('l', 1, n), 'z', term(n));
+            lines(R, 'l', n * PER_COPY);
+            R.snap({ line: [1, 2, 3], cur: [key('l', 1, n), key('lc', 0, 0)], hl: reads('l', n),
+              text: 'n = ' + n + ': JAX writes a copy of the body into the recipe, with y[' + n + '] and y[' + (n - 1) + '] built in. ' +
+                    'Recipe: ' + n * PER_COPY + ' lines (+' + PER_COPY + ').' +
+                    (n === M ? ' For N = 1000 it would be 999 copies, 18,981 lines, and XLA compiles every one of them.' : '') });
+          });
+          return R.frames;
+        }
+      },
+      fori: {
+        label: 'fori_loop',
+        ms: 1300,
+        code: ['def step(n, lp):', '    mu = alpha + beta * y[n - 1]', '    return lp + normal(y[n], mu, sigma)', '',
+               'lp = jax.lax.fori_loop(1, N, step, 0.0)'],
+        blocks: blocks('f', loopRows),
+        frames: function () {
+          var R = new Rec();
+          data(R, 'f');
+          lines(R, 'f', 0);
+          R.snap({ text: 'fori_loop takes the body as a function step of the counter n and the running sum lp.' });
+          lines(R, 'f', FORI);
+          R.snap({ line: [0, 1, 2, 4], cur: [key('fc', 0, 0)],
+            text: 'While JAX traces log_density, fori_loop calls step once, with a placeholder for n, and writes its body into ' +
+                  'the recipe once, inside a loop that the compiled program runs. Recipe: ' + FORI + ' lines.' });
+          ns.forEach(function (n) {
+            R.set(key('f', 1, n), 'z', term(n));
+            R.snap({ line: [1, 2], cur: [key('f', 1, n)], hl: reads('f', n),
+              text: 'n = ' + n + ': the compiled loop runs the body with n = ' + n + ': it reads y[' + n + '] and y[' + (n - 1) + '] ' +
+                    'and adds their term to lp. The recipe stays at ' + FORI + ' lines' +
+                    (n === M ? ', whatever N is.' : '.') });
+          });
+          return R.frames;
+        }
+      },
+      vec: {
+        label: 'Vectorized',
+        ms: 1300,
+        code: ['mu = alpha + beta * y[:-1]', 'lp = normal(y[1:], mu, sigma)'],
+        blocks: blocks('v', [{ label: 'y' }, { label: 'y[1:]', at: pairs }, { label: 'y[:-1]', at: pairs }, { label: 'term', at: pairs }]),
+        frames: function () {
+          var R = new Rec();
+          data(R, 'v');
+          lines(R, 'v', 0);
+          R.snap({ text: 'No loop: two shifted views of y line up every pair, and JAX writes each operation into the recipe once.' });
+          pairs.forEach(function (i) { R.set(key('v', 2, i), 'd', 'y' + i); });
+          lines(R, 'v', VEC[0]);
+          R.snap({ line: [0], cur: row('v', 2, pairs).concat([key('vc', 0, 0)]), hl: row('v', 0, pairs),
+            text: 'y[:-1] is y without its last value, and mu the mean of every pair, computed for all of them at once. ' +
+                  'Recipe: ' + VEC[0] + ' lines (+' + VEC[0] + ').' });
+          pairs.forEach(function (i) { R.set(key('v', 1, i), 'b', 'y' + (i + 1)); });
+          lines(R, 'v', VEC[0] + VEC[1]);
+          R.snap({ line: [1], cur: row('v', 1, pairs).concat([key('vc', 0, 0)]), hl: row('v', 0, ns),
+            text: 'y[1:] is y without its first value. Each column now holds one pair. Recipe: ' + (VEC[0] + VEC[1]) +
+                  ' lines (+' + VEC[1] + ').' });
+          pairs.forEach(function (i) { R.set(key('v', 3, i), 'z', term(i + 1)); });
+          lines(R, 'v', VEC_TOTAL);
+          R.snap({ line: [1], cur: row('v', 3, pairs).concat([key('vc', 0, 0)]),
+            text: 'One call to normal evaluates the terms of all ' + M + ' pairs and adds them up, each operation once, on arrays. ' +
+                  'Recipe: ' + VEC_TOTAL + ' lines (+' + VEC[2] + '), whatever N is: N only sets the length of the arrays.' });
+          return R.frames;
+        }
+      }
+    };
+  })();
+
   var NAMES = Object.keys(EX);
+
+  // The views of an example that has code views: its own (ex.views), or the Stan loop and the JAX version.
+  function codeViews(ex) { return ex.views || ['stan', 'jax']; }
+  function labelOf(ex, v) { return ex[v].label || (v === 'stan' ? 'Stan loop' : ex.jaxLabel); }
 
   function frames(ex, mode) {
     var c = '_' + mode;
@@ -674,16 +910,26 @@
 
   function staticHTML(name) {
     var ex = EX[name], st = ex.still;
-    var fs = frames(ex, 'stan'), fj = frames(ex, 'jax');
-    var a = fs[st.step], b = fj[fj.length - 1];
-    var clean = { cells: b.cells, line: [], text: '', cur: [], hl: [] };
-    var outl = OUTLINES.filter(function (o) { return a[o[0]].length > 0; });
+    var head = '<!doctype html><html><head><meta charset="utf-8"><style>' + CSS + '\n' + STATIC_CSS + '</style></head><body>';
+    if (ex.both) {   // one panel: the arrays after the last step
+      var fb = frames(ex, 'both'), last = fb[fb.length - 1];
+      var done = { cells: last.cells, line: [], jline: [], text: '', cur: [], hl: [] };
+      return head + '<div class="lw lw-static"><h3>' + esc(st.a) + '</h3><div class="lw-bgrid">' + blocksHTML(ex.both.blocks, done, 80) +
+        '</div><div class="lw-legend">' + legendHTML(ex.legend) + '</div></div></body></html>';
+    }
+    // One panel per view: the first at step st.step with its outlines, the others after their last step (st.steps
+    // and st.titles, for an example with its own views, name the step, or 'end', and the title of every panel).
+    var vs = codeViews(ex), at = st.steps || [st.step, 'end'], titles = st.titles || [st.a, st.b], used = {};
     var cw = st.layout === 'row' ? 72 : 100;
-    return '<!doctype html><html><head><meta charset="utf-8"><style>' + CSS + '\n' + STATIC_CSS + '</style></head><body>' +
-      '<div class="lw lw-static"><div class="lw-spanels' + (st.layout === 'row' ? ' is-row' : '') + '">' +
-      '<div><h3>' + esc(st.a) + '</h3>' + blocksHTML(ex.stan.blocks, a, cw) + '</div>' +
-      '<div><h3>' + esc(st.b) + '</h3>' + blocksHTML(ex.jax.blocks, clean, cw) + '</div>' +
-      '</div><div class="lw-legend">' + legendHTML(ex.legend.concat(outl)) + '</div></div></body></html>';
+    var panels = vs.map(function (v, i) {
+      var fv = frames(ex, v), f = at[i] === 'end' ? fv[fv.length - 1] : fv[at[i]];
+      if (at[i] === 'end') f = { cells: f.cells, line: [], text: '', cur: [], hl: [] };
+      else OUTLINES.forEach(function (o) { if (f[o[0]].length) used[o[0]] = true; });
+      return '<div><h3>' + esc(titles[i]) + '</h3>' + blocksHTML(ex[v].blocks, f, cw) + '</div>';
+    });
+    var outl = OUTLINES.filter(function (o) { return used[o[0]]; });
+    return head + '<div class="lw lw-static"><div class="lw-spanels' + (st.layout === 'row' ? ' is-row' : '') + '">' +
+      panels.join('') + '</div><div class="lw-legend">' + legendHTML(ex.legend.concat(outl)) + '</div></div></body></html>';
   }
 
   /* ---------- theme ---------- */
@@ -715,24 +961,40 @@
   /* ---------- one widget ---------- */
 
   function template(ex) {
+    var views, main, code = '';
+    if (ex.both) {
+      // The arrays, what the step does and the step buttons, then both programs, side by side when they fit, each
+      // with its own highlighted lines. Two whole programs are long, so the buttons come before them.
+      views = '<button type="button" class="lw-btn" data-mode="both">Step through both</button>';
+      main = '<div class="lw-bmain">' +
+          '<div class="lw-blocks lw-bgrid" role="img" aria-label="' + esc(ex.aria) + '"></div><div class="lw-legend"></div>' +
+          '<p class="lw-state" aria-live="polite"></p>' +
+        '</div>';
+      code = '<div class="lw-bcode">' +
+          '<div><p class="lw-ctitle">Stan</p><div class="lw-codebox" data-lang="stan"></div></div>' +
+          '<div><p class="lw-ctitle">JAX</p><div class="lw-codebox" data-lang="jax"></div></div>' +
+        '</div>';
+    } else {
+      views = codeViews(ex).map(function (v) {
+        return '<button type="button" class="lw-btn" data-mode="' + v + '">' + esc(labelOf(ex, v)) + '</button>';
+      }).join('');
+      main = '<div class="lw-main">' +
+          '<div><div class="lw-blocks" role="img" aria-label="' + esc(ex.aria) + '"></div><div class="lw-legend"></div></div>' +
+          '<div><div class="lw-side"></div><div class="lw-codebox"></div><p class="lw-state" aria-live="polite"></p></div>' +
+        '</div>';
+    }
     return '<p class="lw-sr">' + esc(ex.aria) + '</p>' +
       '<div class="lw-top"><div class="lw-seg" role="group" aria-label="View">' +
-        '<button type="button" class="lw-btn" data-mode="code">Compare code</button>' +
-        '<button type="button" class="lw-btn" data-mode="stan">Stan loop</button>' +
-        '<button type="button" class="lw-btn" data-mode="jax">' + esc(ex.jaxLabel) + '</button>' +
+        '<button type="button" class="lw-btn" data-mode="code">Compare code</button>' + views +
       '</div></div>' +
-      '<div class="lw-compare" hidden></div>' +
-      '<div class="lw-main">' +
-        '<div><div class="lw-blocks" role="img" aria-label="' + esc(ex.aria) + '"></div><div class="lw-legend"></div></div>' +
-        '<div><div class="lw-side"></div><div class="lw-codebox"></div><p class="lw-state" aria-live="polite"></p></div>' +
-      '</div>' +
+      '<div class="lw-compare" hidden></div>' + main +
       '<div class="lw-steps">' +
         '<button type="button" class="lw-btn" data-act="back" aria-label="Back one step">‹ Back</button>' +
         '<button type="button" class="lw-btn" data-act="play">' + PLAY + '</button>' +
         '<button type="button" class="lw-btn" data-act="next" aria-label="Forward one step">Next ›</button>' +
         '<button type="button" class="lw-btn" data-act="reset">Reset</button>' +
         '<span class="lw-prog"></span>' +
-      '</div>';
+      '</div>' + code;
   }
 
   function create(root) {
@@ -741,23 +1003,25 @@
     if (!ex) { root.textContent = 'loop-widgets.js: unknown data-example "' + d.example + '"'; return null; }
     injectCSS();
 
-    var mode = d.mode === 'stan' || d.mode === 'jax' ? d.mode : 'code';
-    var fr = frames(ex, mode === 'code' ? 'stan' : mode);
+    var both = !!ex.both, views = both ? ['both'] : codeViews(ex);
+    var mode = views.indexOf(d.mode) >= 0 ? d.mode : 'code';
+    var fr = frames(ex, mode === 'code' ? views[0] : mode);
     var step = d.step === 'end' ? fr.length - 1 : Math.min(fr.length - 1, Math.max(0, parseInt(d.step, 10) || 0));
     var timer = null;
 
-    var page = takeBlocks(root), copies = {};
+    var page = takeBlocks(root, ex), copies = {};
     root.classList.add('lw');
     root.innerHTML = template(ex);
     var q = function (sel) { return root.querySelector(sel); };
-    var el = { main: q('.lw-main'), steps: q('.lw-steps'), compare: q('.lw-compare'),
-               blocks: q('.lw-blocks'), side: q('.lw-side'), codebox: q('.lw-codebox'), state: q('.lw-state'), prog: q('.lw-prog'), play: q('[data-act="play"]') };
+    var el = { main: q(both ? '.lw-bmain' : '.lw-main'), steps: q('.lw-steps'), compare: q('.lw-compare'),
+               blocks: q('.lw-blocks'), side: q('.lw-side'), codebox: q('.lw-codebox'), state: q('.lw-state'), prog: q('.lw-prog'), play: q('[data-act="play"]'),
+               bcode: q('.lw-bcode'), stanbox: q('.lw-codebox[data-lang="stan"]'), jaxbox: q('.lw-codebox[data-lang="jax"]') };
     q('.lw-legend').innerHTML = legendHTML(ex.legend.concat(OUTLINES));
 
     // The comparison shows the page's code blocks themselves; the steps use copies of them.
-    ['stan', 'jax'].forEach(function (m) {
+    codeViews(ex).forEach(function (m) {
       var col = document.createElement('div'), b = page[m];
-      col.innerHTML = '<p class="lw-ctitle">' + (m === 'stan' ? 'Stan' : 'JAX') + '</p>';
+      col.innerHTML = '<p class="lw-ctitle">' + esc(ex[m].label || { stan: 'Stan', jax: 'JAX' }[m]) + '</p>';
       if (b) {
         var box = document.createElement('div');
         box.className = 'lw-qcode';
@@ -772,11 +1036,12 @@
       el.compare.appendChild(col);
     });
 
-    function showCode(m, on) {
+    // Shows the code of m (stan or jax) in box, with the lines on highlighted.
+    function showCode(m, on, box) {
       var c = copies[m];
-      el.codebox.classList.toggle('lw-qcode', !!c);
-      if (!c) { el.codebox.innerHTML = '<div class="lw-code">' + codeHTML(ex[m].code, on) + '</div>'; return; }
-      if (el.codebox.firstChild !== c.node) { el.codebox.textContent = ''; el.codebox.appendChild(c.node); }
+      box.classList.toggle('lw-qcode', !!c);
+      if (!c) { box.innerHTML = '<div class="lw-code">' + codeHTML(ex[m].code, on) + '</div>'; return; }
+      if (box.firstChild !== c.node) { box.textContent = ''; box.appendChild(c.node); }
       c.lines.forEach(function (ln, i) { ln.classList.toggle('lw-on', on.indexOf(i) >= 0); });
     }
 
@@ -784,6 +1049,7 @@
       var isCode = mode === 'code';
       el.main.hidden = isCode;
       el.steps.hidden = isCode;
+      if (el.bcode) el.bcode.hidden = isCode;
       el.compare.hidden = !isCode;
       root.querySelectorAll('button[data-mode]').forEach(function (b) {
         b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === mode));
@@ -792,9 +1058,15 @@
       fr = frames(ex, mode);
       step = Math.min(step, fr.length - 1);
       var f = fr[step], m = ex[mode];
-      el.blocks.innerHTML = blocksHTML(m.blocks.filter(function (b) { return !b.side; }), f, 64);
-      el.side.innerHTML = blocksHTML(m.blocks.filter(function (b) { return b.side; }), f, 64);
-      showCode(mode, f.line);
+      if (both) {
+        el.blocks.innerHTML = blocksHTML(m.blocks, f, 64);
+        showCode('stan', f.line, el.stanbox);
+        showCode('jax', f.jline, el.jaxbox);
+      } else {
+        el.blocks.innerHTML = blocksHTML(m.blocks.filter(function (b) { return !b.side; }), f, 64);
+        el.side.innerHTML = blocksHTML(m.blocks.filter(function (b) { return b.side; }), f, 64);
+        showCode(mode, f.line, el.codebox);
+      }
       el.state.textContent = f.text;
       el.prog.textContent = 'step ' + step + ' / ' + (fr.length - 1);
     }

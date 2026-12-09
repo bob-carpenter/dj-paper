@@ -10,6 +10,11 @@ and the other in the rest, or one above the other when the two do not fit
 side by side. The step-by-step views have no PDF
 version. To keep such a figure where it is in the text rather than floating,
 give its div fig-pos="H" in the .qmd.
+
+A widget that compares versions of its own (loop-widgets.js, example
+unroll) names their titles on its div, data-titles="A|B|C", and holds one code
+block per title, in that order. They are set out two at a time as above, and
+a last odd block takes the full width.
 ]]
 
 if not quarto.doc.is_format("latex") then
@@ -53,28 +58,54 @@ local function longest(code)
   return n
 end
 
--- The widget becomes its two code blocks, in two columns.
+local raw = function(s) return pandoc.RawBlock("latex", s) end
+local tex = function(s) return (s:gsub("[_%%&#$]", "\\%0")) end
+
+-- Two code blocks under their titles, side by side or one above the other (\ccWidths decides).
+local function pair(left, lt, right, rt)
+  return {
+    raw(string.format("\\ccWidths{%d}{%d}\\par\\noindent\n\\begin{minipage}[t]{\\ccStan}\n\\ccTitle{%s}",
+                      longest(left), longest(right), tex(lt))),
+    left,
+    raw("\\end{minipage}%\n\\ccBetween\n\\begin{minipage}[t]{\\ccJax}\n\\ccTitle{" .. tex(rt) .. "}"),
+    right,
+    raw("\\end{minipage}\\par"),
+  }
+end
+
+-- The widget becomes its code blocks, two at a time.
 local function compare(div)
   if not is_widget(div) then return nil end
-  local stan, jax
-  for _, b in ipairs(div.content) do
-    if b.t == "CodeBlock" and b.classes:includes("stan") then stan = b end
-    if b.t == "CodeBlock" and b.classes:includes("python") then jax = b end
+  local blocks, titles = {}, {}
+  local names = div.attributes["data-titles"]
+  if names then   -- the code blocks, in order, under the div's titles
+    for name in (names .. "|"):gmatch("(.-)|") do titles[#titles + 1] = name end
+    for _, b in ipairs(div.content) do
+      if b.t == "CodeBlock" then blocks[#blocks + 1] = b end
+    end
+  else
+    local stan, jax
+    for _, b in ipairs(div.content) do
+      if b.t == "CodeBlock" and b.classes:includes("stan") then stan = b end
+      if b.t == "CodeBlock" and b.classes:includes("python") then jax = b end
+    end
+    if not (stan and jax) then return nil end
+    blocks, titles = { stan, jax }, { "Stan", "JAX" }
   end
-  if not (stan and jax) then return nil end
+  if #blocks < 2 or #blocks ~= #titles then return nil end
   if not header_added then
     quarto.doc.include_text("in-header", HEADER)
     header_added = true
   end
-  local raw = function(s) return pandoc.RawBlock("latex", s) end
-  return {
-    raw(string.format("\\ccWidths{%d}{%d}\\par\\noindent\n\\begin{minipage}[t]{\\ccStan}\n\\ccTitle{Stan}",
-                      longest(stan), longest(jax))),
-    stan,
-    raw("\\end{minipage}%\n\\ccBetween\n\\begin{minipage}[t]{\\ccJax}\n\\ccTitle{JAX}"),
-    jax,
-    raw("\\end{minipage}\\par"),
-  }
+  local out = {}
+  for i = 1, #blocks, 2 do
+    if i > 1 then out[#out + 1] = raw("\\medskip") end
+    local part = blocks[i + 1] and pair(blocks[i], titles[i], blocks[i + 1], titles[i + 1])
+      or { raw("\\par\\noindent\\begin{minipage}[t]{\\linewidth}\n\\ccTitle{" .. tex(titles[i]) .. "}"), blocks[i],
+           raw("\\end{minipage}\\par") }
+    for _, b in ipairs(part) do out[#out + 1] = b end
+  end
+  return out
 end
 
 return {
