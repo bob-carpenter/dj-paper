@@ -49,5 +49,7 @@ DS_Store
 
 
 **/*.quarto_ipynb
-env/
+/env/
+build/
 .vscode/
+examples/linear-regression

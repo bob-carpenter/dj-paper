@@ -563,13 +563,6 @@ We will use the Python interface CmdStanPy [@stan2024csp], which makes an extern
 ```{python python-code}
 #| code-fold: false
 import cmdstanpy as csp
-from cmdstan_env import configure_cmdstan, cmdstan_model
-
-configure_cmdstan()
-```
-
-
-```{python python-code}
 import logging
 csp.utils.get_logger().setLevel(logging.ERROR)
 ```
@@ -580,7 +573,7 @@ Once CmdStan is installed, transpiling the model to C++ and compiling the C++ is
 
 ```{python python-code}
 #| code-fold: false
-m = cmdstan_model("examples/linear-regression.stan")
+m = csp.CmdStanModel(stan_file="examples/linear-regression.stan")
 ```
 
 ## Sampling
@@ -619,22 +612,8 @@ summary_az = az.summary(fit_xr)
 print(summary_az)
 ```
 
-The main difference is that ArviZ defaults to reporting 94% highest density intervals rather than traditional central intervals based on quantiles.  ArviZ can be configured to include Stan's quantile output, if desired and the highest-density interval changed to 90% coverage to match Stan's output using NumPy's quantile functions.  These packages typically report 90% rather than 95% intervals because the standard error of quantile estimates increases dramatically in the tails [@bahadur1966note; @vandervaart1998asymptotic].
-
-```{python python-code}
-#| code-fold: false
-summary_az_stan = az.summary(
-    fit_xr,
-    hdi_prob=0.9,
-    stat_funcs={
-        "q5": lambda x: np.quantile(x, 0.05),
-        "q50": lambda x: np.quantile(x, 0.50),
-        "q95": lambda x: np.quantile(x, 0.95),
-    },
-    extend=True
-)
-print(summary_az_stan)
-```
+The main difference is that ArviZ defaults to reporting 94% highest density
+intervals rather than traditional central intervals based on quantiles.
 
 # Stan to C++ transpilation
 
