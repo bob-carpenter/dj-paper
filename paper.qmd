@@ -1774,10 +1774,24 @@ of the result.
 [Switch between the views with the buttons: compare the Stan and JAX code, or step through the Stan loop or the JAX version.]{.content-visible when-format="html:js"}
 :::
 
+Without `densejax` the same loop is a `jax.lax.scan` whose carry is the window of the last $S$ days with the nearest
+first. Each step computes the new day from the window, pushes it onto the front of the window and drops the oldest day.
+`scan` stacks the new days and `seed` is put back in front of them:
+
+```python
+def step(window, R_t):           # window[s-1] = infections[t-s]
+    new = R_t * (g @ window)
+    window = jnp.concatenate([new[None], window[:-1]])
+    return window, new
+
+_, new = jax.lax.scan(step, seed[::-1], R[S:])   # seed nearest first
+infections = jnp.concatenate([seed, new])
+```
+
 `init` may also be a dict of arrays that updates several series together such as the infections and the remaining
-susceptibles. The option `has_aux=True` lets `f` also return an auxiliary result that is collected for every step but
-not fed back. A Kalman filter carries the mean and variance of the state in a dict and returns the log-likelihood term of
-each observation as the auxiliary result:
+susceptibles. `recurrence_aux` works like `recurrence` but its `f` also returns an auxiliary result that is collected
+for every step but not fed back. A Kalman filter carries the mean and variance of the state in a dict and returns the
+log-likelihood term of each observation as the auxiliary result:
 
 ```python
 def kalman_step(lags, y_t):
@@ -1785,7 +1799,7 @@ def kalman_step(lags, y_t):
     ...                                 # predict, then update with y_t
     return {"m": m, "P": P}, loglik_t
 
-states, loglik = recurrence(f=kalman_step, init={"m": m0, "P": P0}, inputs=y, has_aux=True)
+states, loglik = recurrence_aux(kalman_step, {"m": m0, "P": P0}, y)
 lp += loglik.sum()
 ```
 
@@ -1843,8 +1857,16 @@ term at a time and a second loop adds each day into its week. `lagged_sum` compu
 [Switch between the views with the buttons: compare the Stan and JAX code, or step through the Stan loop or the JAX version.]{.content-visible when-format="html:js"}
 :::
 
-- TODO: add code examples in recurrence and weighted lagged sum that show JAX code without the helpers
-- TODO: refactor recurrence function into two seperate functions recurrence and recurrence_aux
+Without `densejax` `deaths` is the full convolution of `infections` with `pi` cut to its first `T` values. The `D - 1`
+values after them reach past the last day of `infections`:
+
+```python
+deaths = jax.scipy.signal.convolve(infections, pi)[:T]
+```
+
+For `first_lag=1` the kernel starts with one zero, `jnp.concatenate([jnp.zeros(1), pi])`, which shifts every
+output by one day.
+
 - TODO: rewrite nested constraint transform 
 
 <!-- 
