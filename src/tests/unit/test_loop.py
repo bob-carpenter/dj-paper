@@ -1,10 +1,10 @@
-"""recurrence and lagged_sum: values against the plain loops they replace."""
+"""recurrence, recurrence_aux and lagged_sum: values against the plain loops they replace."""
 
 import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from densityjax import lagged_sum, recurrence
+from densityjax import lagged_sum, recurrence, recurrence_aux
 
 # AR(2) with inputs: x[t] = 0.5 x[t-1] - 0.2 x[t-2] + u[t]
 AR2 = lambda lags, u_t: 0.5 * lags[0] - 0.2 * lags[1] + u_t
@@ -25,14 +25,14 @@ def test_recurrence_in_reverse__is_forward_recurrence_of_flipped_series():
     np.testing.assert_allclose(backward, forward[::-1], atol=1e-10)
 
 
-def test_recurrence_with_dict_and_aux__updates_series_together_and_stacks_aux():
+def test_recurrence_aux_with_dict__updates_series_together_and_stacks_aux():
     # x[t] = x[t-1] + y[t-1] and y[t] = 2 y[t-1]; the aux result is x[t-1]
     def f(lags):
         x, y = lags["x"][0], lags["y"][0]
         return {"x": x + y, "y": 2 * y}, x
 
     init = {"x": jnp.array([0.0]), "y": jnp.array([1.0])}
-    series, aux = recurrence(f, init, length=3, has_aux=True)
+    series, aux = recurrence_aux(f, init, length=3)
     np.testing.assert_allclose(series["x"], [0.0, 1.0, 3.0, 7.0], atol=1e-10)
     np.testing.assert_allclose(series["y"], [1.0, 2.0, 4.0, 8.0], atol=1e-10)
     np.testing.assert_allclose(aux, [0.0, 1.0, 3.0], atol=1e-10)

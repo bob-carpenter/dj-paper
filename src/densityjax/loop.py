@@ -3,7 +3,7 @@ import jax.numpy as jnp
 import jax.scipy.signal
 
 
-def recurrence(f, init, *xs, length=None, reverse=False, has_aux=False):
+def recurrence(f, init, *xs, length=None, reverse=False):
     """
     Run a p-th order recurrence with jax.lax.scan.
 
@@ -30,17 +30,16 @@ def recurrence(f, init, *xs, length=None, reverse=False, has_aux=False):
     reverse : bool, default False
         Run backward in time. ``init`` is then the last p values and
         ``lags[0]`` is x[t+1]. The result is still in time order.
-    has_aux : bool, default False
-        If True, ``f`` returns ``(new_value, aux)``, and the aux values are
-        stacked and returned as well.
 
     Returns
     -------
     series : array or pytree
         The full series in time order, ``init`` included, shape (p + n, ...).
-    aux : array or pytree
-        Only returned if ``has_aux`` is True. The stacked aux values,
-        shape (n, ...).
+
+    See Also
+    --------
+    recurrence_aux : the same, for an ``f`` that also returns a result per
+        step that is collected but not fed back.
 
     Examples
     --------
@@ -49,18 +48,61 @@ def recurrence(f, init, *xs, length=None, reverse=False, has_aux=False):
     >>> recurrence(lambda lags: lags[0] + lags[1], jnp.array([0, 1]), length=6).tolist()
     [0, 1, 1, 2, 3, 5, 8, 13]
     """
+    f_aux = lambda lags, *x_t: (f(lags, *x_t), None)
+    series, _ = recurrence_aux(f_aux, init, *xs, length=length, reverse=reverse)
+    return series
+
+
+def recurrence_aux(f, init, *xs, length=None, reverse=False):
+    """
+    Run a p-th order recurrence with jax.lax.scan, collecting a result per step.
+
+    Like ``recurrence``, but ``f`` returns ``(new_value, aux)``. The new
+    value is fed back as the nearest lag of the next step. The aux values
+    are not fed back; they are stacked over the steps and returned, e.g.
+    the log-likelihood term of each observation in a Kalman filter::
+
+        x[t], aux[t] = f(lags, *inputs[t])   where lags = [x[t-1], ..., x[t-p]]
+
+    Parameters
+    ----------
+    f : function
+        Called as ``f(lags, *inputs_t)`` and should return
+        ``(new_value, aux)``. ``lags`` is as in ``recurrence``; ``aux`` may
+        be an array or a pytree.
+    init, *xs, length, reverse
+        As in ``recurrence``.
+
+    Returns
+    -------
+    series : array or pytree
+        The full series in time order, ``init`` included, shape (p + n, ...).
+    aux : array or pytree
+        The stacked aux values in time order, shape (n, ...).
+
+    See Also
+    --------
+    recurrence : the same, for an ``f`` that returns only the new value.
+
+    Examples
+    --------
+    Doubling, with the previous value as the aux result:
+
+    >>> series, aux = recurrence_aux(lambda lags: (2 * lags[0], lags[0]), jnp.array([1]), length=3)
+    >>> series.tolist(), aux.tolist()
+    ([1, 2, 4, 8], [1, 2, 4])
+    """
     tmap = jax.tree.map
     window = init if reverse else tmap(lambda a: jnp.asarray(a)[::-1], init)
 
     def step(window, x_t):
-        out = f(window, *x_t)
-        new, aux = out if has_aux else (out, None)
+        new, aux = f(window, *x_t)
         window = tmap(lambda w, n: jnp.concatenate([jnp.asarray(n)[None], w[:-1]]), window, new)
         return window, (new, aux)
 
     _, (new, aux) = jax.lax.scan(step, window, xs, length=length, reverse=reverse)
     series = tmap(lambda i, n: jnp.concatenate([n, i] if reverse else [i, n]), init, new)
-    return (series, aux) if has_aux else series
+    return series, aux
 
 
 def lagged_sum(kernel, x, first_lag=0, method="direct"):
