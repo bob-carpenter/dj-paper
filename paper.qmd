@@ -1453,12 +1453,34 @@ For fixed bounds this is a harmless constant, but in `bind('alpha_1', lambda a: 
 which depends on $\alpha_1$. Dropping it would make the sampler silently target the wrong posterior. Constraints used with `bind` therefore need an exact log Jacobian,
 not one that is only correct up to an additive constant.
 
-Note that the above parameter constraint can alternatively be formulated as simplex with one slack variable for the same sampling problem:
+Alternatively, the constraint can be written with a simplex of three components. With the same model block both
+versions target the same distribution of `alpha_0`, `alpha_1` and `beta_1`. They map it to different unconstrained
+spaces which influences the geometry the sampler sees and its efficiency can differ. The first two components are `alpha_1`
+and `beta_1`. The third is one minus the sum of the first two and is not used by the model. In Stan `alpha_1` and
+`beta_1` are defined in the transformed parameters section.
+
+```stan
+parameters {
+  real<lower=0> alpha_0;
+  simplex[3] w;
+}
+transformed parameters {
+  real<lower=0, upper=1> alpha_1 = w[1];
+  real<lower=0, upper=(1 - alpha_1)> beta_1 = w[2];
+}
+```
+
+In `densejax` the log density receives `w` and takes `alpha_1` and `beta_1` from it in the same way.
+
 ```python
 parameters = {
     "alpha_0": positive(),
     "w": simplex(shape=(3,)),
 }
+
+def log_density(alpha_0, w):
+    alpha_1, beta_1 = w[0], w[1]   # w[2] = 1 - alpha_1 - beta_1 is not used
+    ...
 ```
 
 ## For loops in JAX with `densejax` {#sec-loops}
