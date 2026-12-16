@@ -1178,7 +1178,7 @@ print(f"{std(draws)=}")
 Observed data comes in many shapes e.g., static measurements, time series, nested groups of unequal size, or panels with missing entries.
 Representing such data correctly has always been one of the harder parts of modeling. Any general purpose Bayesian program
 requires some standard of what it expects the provided data to look like. Control flow then decides which instructions in a program run in what order and
-how many times. Good control flow uses what is known in advance or at a given time to execute the work most efficient. 
+how many times. Good control flow uses what is known in advance or at a given time to execute the work most efficiently. 
 <!-- Cooking offers a familiar example. If you plan to deglaze your onions with red wine, you open the bottle before the onions start burning. Just before 
 they start burning they are best but if you want to get the timing perfect there is no time left to look for a corkscrew. 
 The wine is only needed once the onions are ready, but the step that makes it available can and should happen earlier whenever the workload allows.
@@ -1190,7 +1190,7 @@ Since only users are fully able to know the relevant details of the data and wha
 to provide the necessary steering such that the compiler finds the best workflow. The goal of this section is to equip Stan useres with an intuitive 
 understanding of control flow with `densejax` and some practical guidance to help them navigating successfully through their problem specific Bayesian workflow.
 It starts with data structures and how compilation works along control flow examples. To wrap things up we go through control flow visualization examples where Jax works
-different than Stan.
+differently than Stan.
 
 ## Data structures and compilation
 
@@ -1216,7 +1216,7 @@ JAX knows all sizes and the data. Thus, it can do more work in advance but decis
 with its data and flags first and then jitting its log density so that only the parameters arrive as empty boxes. Any line that needs the value of a parameter
 should use a JAX function and everything else can stay plain Python as the following sections show for conditionals, nested constraints and loops.
 
-The following subsection shows an example where Stan and JAX work almost identical and then discusses how to deal with conditionals.
+The following subsection shows an example where Stan and JAX work almost identically and then discusses how to deal with conditionals.
 Conditionals mark the entry point to a terrain where the intuition for modeling in Stan is no longer a good intuition for JAX.
 
 
