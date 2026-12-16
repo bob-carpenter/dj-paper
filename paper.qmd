@@ -1083,7 +1083,7 @@ class positive(ParameterConstraint):
         return jnp.sum(x)
 ```
 
-The densejax package provides a menu of existing transforms, but the above class is designed to be simple
+The `densejax` package provides a menu of existing transforms, but the above class is designed to be simple
 enough to be easily extensible.
 
 The `real` class is simply a transform that has the identity for both sides of the transformation;
@@ -1094,7 +1094,7 @@ transforms, and (possibly random) initialization is trivial. All of these reduce
 to simple map-like operations over the specification and the provided parameter
 values where required.
 
-The majority of the code in densejax consists of these transformation classes, utility functions
+The majority of the code in `densejax` consists of these transformation classes, utility functions
 consuming them, and the small wrappers provided for common distributions like `normal` as seen above.
 
 
@@ -1187,9 +1187,9 @@ the moment but your partner should be back from grocery shopping every moment. Y
 about it when she enters the kitchen. How would you organize best under these circumstances? -->
 
 Since only users are fully able to know the relevant details of the data and what they want to abstract into a model, they are in the best position 
-to provide the necessary steering such that the compiler finds the best workflow. Our goal in this section is to equip our useres with an intuitive 
-understanding of control flow with 'densejax' and some practical guidance to help them navigating successfully through their problem specific Bayesian workflow.
-We start with data structures and how compilation works along control flow examples. To wrap things up we go through control flow visualization examples where Jax works
+to provide the necessary steering such that the compiler finds the best workflow. The goal of this section is to equip Stan useres with an intuitive 
+understanding of control flow with `densejax` and some practical guidance to help them navigating successfully through their problem specific Bayesian workflow.
+It starts with data structures and how compilation works along control flow examples. To wrap things up we go through control flow visualization examples where Jax works
 different than Stan.
 
 ## Data structures and compilation
@@ -1208,7 +1208,7 @@ and allow for operations that process a whole collection at once.
 Stan’s ahead-of-time and JAX's just-in-time compilation fix different components in advance. Stan compiles a model before it sees any data. Its loops and if-statements stay in
 the compiled program and decisions are made while sampling. JAX instead runs the Python function once to write down a recipe that is then
 repeated at every sampler step. While the recipe is being written each parameter is an empty box whose size is known but whose value is not. Python can therefore make decisions
-based on sizes and data but a decision based on a parameter value such as `if theta > 0` crashes and must be written into the recipe instead.
+based on sizes and data but a decision based on a parameter value such as `if theta > 0` raises an exception and must be written into the recipe instead.
 JAX ships dedicated functions that write such decisions into the recipe e.g., `jnp.where` computes both options for every element and keeps one.
 
 Compilation specializes a program to what is known before it runs. Stan knows types and the number of axes in advance. Thus, it makes every other decision while sampling. 
@@ -1216,14 +1216,14 @@ JAX knows all sizes and the data. Thus, it can do more work in advance but decis
 with its data and flags first and then jitting its log density so that only the parameters arrive as empty boxes. Any line that needs the value of a parameter
 should use a JAX function and everything else can stay plain Python as the following sections show for conditionals, nested constraints and loops.
 
-In the following we show an example where Stan and JAX work almost identical and then discuss how to deal with conditionals.
-Here we start entering a terrain where the intuition for modeling in Stan is no longer a good intuition for JAX.
+The following subsection shows an example where Stan and JAX work almost identical and then discusses how to deal with conditionals.
+Conditionals mark the entry point to a terrain where the intuition for modeling in Stan is no longer a good intuition for JAX.
 
 
-### Slicing and indexing - `y[:-1]` and `theta[g]`
+### Slicing and indexing 
 
 Many models need no new way of thinking in JAX. Good Stan code is vectorized and works on a whole vectors or matrices just like JAX [@stan2025ug].
-In such models the Stan and the JAX program make the same array operations in the same order and slices such as `y[2:N]` and multi-indices
+In such models the Stan and the JAX program make the same array operations in the same order and slices such as `y[2:N]` and multi-indices for different subgroups
 such as `theta[g]` work the same way in both languages. 
 
 Consider a study in which people report their mood many times over several months [@hamaker2018frontiers] and fill out a self-esteem questionnaire once.
@@ -1339,17 +1339,17 @@ compute the mean and inertia of every person with one matrix product, and give e
 :::
 
 Apart from notation the two programs are the same. Stan counts from 1 and includes the end of a slice, thus `y[2:N]` and `y[1:(N - 1)]` become `y[1:]` and `y[:-1]`,
-and the first column of `theta` is `theta[:, 1]` in Stan and `theta[:, 0]` in JAX. Stan's transformed data block and the Python code before `log_density` both run once,
+and the first column of `theta` is `theta[:, 1]` in Stan and `theta[:, 0]` in JAX. Stan's transformed data block and the Python code before `log_density` both run once
 before sampling. Where JAX broadcasts, Stan writes the operation out: `diag_post_multiply(Z, tau)` scales column `k` of `Z` by `tau[k]`, which JAX writes as `Z * tau`,
 and `to_vector` turns a matrix into the vector that Stan's distributions expect, while `normal` in JAX takes arrays of any shape. Both do one matrix
 product for the coefficients of all people, one gather of $N - J$ rows and one vectorized normal.
 
 
-### Simple `if` - conditionals 
+### Simple conditionals 
 
 An if-statement in a jitted function is run by Python while the recipe is being written. If its condition depends only on data or other values fixed before
 sampling only that option is written into the recipe and compiled. If the condition depends on a parameter the if-statement crashes because the parameter
-has no value yet. Such decisions must be written into the recipe with JAX functions. When both options are cheap to evaluate we recommend using `jnp.where`
+has no value yet. Such decisions must be written into the recipe with JAX functions. When both options are cheap to evaluate it is favorable using `jnp.where`
 which compiles and computes both options and keeps only the required one at runtime.
 
 *Conditions on data.* A prior predictive check is a common example for a flag that drops the likelihood such that the sampler draws from the prior instead of the posterior. 
@@ -1415,7 +1415,7 @@ lp = jnp.where(small, limit, general) - N * jnp.log(sigma)
 Computing both formulas is cheap because each one is a single pass over the data with a few operations on each observation followed by a sum. Both passes read the same values
 so the compiler can merge them into one loop over the observations and the unused formula adds only a few arithmetic operations per observation. Compared to the log density and
 its gradient this is negligible. The beforementioned case study also restricts `k` to values above $-\sigma / (y_{\max} - y_{\min})$, a bound that depends on another parameter $\sigma$. 
-In the followig section we show how `densejax` helps us handle such constraints.
+The followig section we shows how `densejax` helps us handle such constraints.
 
 
 ## Nested constraint transforms in JAX with `densejax`
@@ -1485,7 +1485,7 @@ def log_density(alpha_0, w):
 
 ## For loops in JAX with `densejax` {#sec-loops}
 
-Often we need to operate only on parts of the data structure and typically use loops to do that. A Python loop in a jitted function runs while the recipe is being written.
+Users often need to operate only on parts of a data structure and typically use loops to do so. A Python loop in a jitted function runs while the recipe is being written.
 Every iteration writes another copy of the loop body into the recipe so the recipe and its compile time grow with the number of iterations. JAX provides loop functions such as
 `jax.lax.scan` that write the body into the recipe once and support `jax.grad` and `jax.vmap`. Which replacement fits depends on the data structure and 
 whether an iteration needs the result of an earlier one. Each of the following subsections first describes such a data structure in the abstract. A model illustrates it and
@@ -1502,7 +1502,7 @@ and each offset turns into a shifted view of the array. If the terms read only d
 
 The first-order autoregressive model of the Stan User's Guide [@stan2025ug] is an example with
 $y_n \sim \textrm{normal}(\alpha + \beta \, y_{n-1}, \sigma)$ for $n = 2, \dots, N$. In JAX we have three options to write this inside `log_density(alpha, beta, sigma)`
-which we compare in @fig-unroll. Namely, a plain Python loop, the JAX native `jax.lax.fori_loop` which is autodiff compatible and the vectorized version (best practice).
+which are compared in @fig-unroll. Namely, a plain Python loop, the JAX native `jax.lax.fori_loop` which is autodiff compatible and the vectorized version (best practice).
 
 ::: {#fig-unroll fig-pos="H"}
 
@@ -1542,7 +1542,7 @@ recipe grows with $N$.
 :::
 
 All three return the same log density. `jax.make_jaxpr(log_density)(alpha, beta, sigma)` prints the recipe with one
-operation per line. In @tbl-unroll we show a count of these lines and the compilation time.
+operation per line. In @tbl-unroll the count of these lines and the compilation time is shown.
 
 ::: {#tbl-unroll tbl-cap-location="bottom"}
 
@@ -1586,18 +1586,19 @@ single precision.
 
 :::
 
-The compile time of the Python loop grows with the number of iterations$N$. It is paid before the first draw and again for every data set of a 
+The compile time of the Python loop grows with the number of iterations $N$. It is paid before the first draw and again for every data set of a 
 different length. Once compiled all three evaluate the log density and its gradient in 5 to 27 µs whereas the vectorized version is fastest.
 
-However, there are situations where a plain Pthon loop is favorable for a known small number of iterations. As a general rule of thumb 
-A loop that runs until a condition holds is written with `jax.lax.while_loop(cond, body, init)` but only where no gradient is needed. 
+However, for a known small number of iterations often a plain Python loop is favorable. 
+
+Note, a loop that runs until a condition holds is written with `jax.lax.while_loop(cond, body, init)` but only where no gradient is needed. 
 Otherwise it must be written as a `scan` over a fixed maximum number of steps.
 
 ### Loops with conditionals
 
-If the elements of an array fall into cases and a condition on a parameter decides the case of each element, then we need a loop with a conditional.
-The cases then form a mask over the array that changes with every draw. The array cannot be split once before sampling and each element must check its
-case inside the recipe.
+If the elements of an array fall into cases and a condition on a parameter decides the case of each element, then a loop with a conditional is needed.
+The cases then form a mask over the array that changes with every draw. Because the array cannot be split once before sampling,
+each element must check its case inside the trace.
 
 A piecewise regression of a response `y[n]` on a dose `x[n]` is an example. Its slope changes at an unknown threshold
 `c` so the case of each element is `x[n] > c`. The parameters of interest are the intercept `a` and the slope `b`
@@ -1638,7 +1639,7 @@ the gradient.
 
 ### Nested loops
 
-When we want to fill a matrix and store values only in a structured subset of its entries such as the lower triangle we can do this with nested loops.
+Nested loops can be used to fill a matrix when values need to be stored only in a structured subset of its entries, such as the lower triangle.
 These index pairs do not form a rectangle so the range of the inner index depends on the outer index. The index set depends only on the shape and is
 known before sampling. Eventhough both Stan and Jax offer lower triangular indexing functions we will use this example to keep the visualization simple.
 
@@ -1700,7 +1701,7 @@ The number of iterations depends on the parameters and differs between problems 
 
 A population pharmacokinetic model is an example. It measures drug concentrations at a few time points for each of
 several subjects. The concentrations of each subject follow a compartment model which is an ODE for the amount of drug in the gut and in the
-blood. In Section ... we discussed that there are much better ODE solvers available than what we show in the code to keep it simple.
+blood. Section 1.4 discusses that there are much better ODE solvers available than what is shown in the code below to keep it simple.
 With Michaelis–Menten elimination the ODE has no closed-form solution and is solved numerically. The parameters
 of interest are the absorption rate `ka` and the elimination parameters `vm` and `km` of each subject in `theta[j]`
 together with their population means and the variability between subjects. The solver is written for one subject and
@@ -1763,7 +1764,8 @@ series = recurrence(f, init, inputs)    # new = f(lags, inputs[i])
 
 `f` sees the last `p` values with the nearest first so `lags[0]` is the previous value. The result keeps `init` at its
 start and has `p + n` values like Stan's array. Underneath is `jax.lax.scan` which writes the step into the recipe once
-and runs the steps in order as Stan does. `recurrence` adds the bookkeeping of the window.
+and runs the steps in order as Stan does. `recurrence` adds the bookkeeping of the window. `init` may also be a dict of arrays that
+updates several series together such as the infections and the remaining susceptibles. 
 
 ::: {#fig-loop-recurrence fig-pos="H"}
 
@@ -1810,8 +1812,7 @@ _, new = jax.lax.scan(step, seed[::-1], R[S:])   # seed nearest first
 infections = jnp.concatenate([seed, new])
 ```
 
-`init` may also be a dict of arrays that updates several series together such as the infections and the remaining
-susceptibles. `recurrence_aux` works like `recurrence` but its `f` also returns an auxiliary result that is collected
+`recurrence_aux` works like `recurrence` but its `f` also returns an auxiliary result that is collected
 for every step but not fed back. A Kalman filter carries the mean and variance of the state in a dict and returns the
 log-likelihood term of each observation as the auxiliary result:
 
@@ -1827,8 +1828,8 @@ lp += loglik.sum()
 
 ### Weighted lagged sums
 
-If we need to map an input array to an output array along the same ordered axis, then need to evaluate a weighted lagged sum. Each output element is a
-weighted sum over a window of earlier input elements and the weights are the same at every position. Nothing is fed
+If an input array needs to be mapped to an output array along the same ordered axis, a weighted lagged sum must be evaluated.
+Each output element is a weighted sum over a window of earlier input elements, with the same weights applied at every position. Nothing is fed
 back so all outputs can be computed at once. The outputs are often aggregated into bins of unequal length. An index
 array then assigns each element to its bin like the person index `g` in the multilevel autoregression.
 
