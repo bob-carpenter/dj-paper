@@ -14,6 +14,14 @@ author:
       - name: Flatiron Institute
         department: Center for Computational Mathematics
         url: https://www.simonsfoundation.org/flatiron/center-for-computational-mathematics/
+  - name: Stefan Kienle
+    email: skienle@flatironinstitute.org
+    url: https://stekien.github.io
+    orcid: 0009-0007-4986-2962
+    affiliations:
+      - name: Flatiron Institute
+        department: Center for Computational Mathematics
+        url: https://www.simonsfoundation.org/flatiron/center-for-computational-mathematics/
   - name: Matthijs Vákár
     email: m.i.l.vakar@uu.nl
     url: https://www.uu.nl/staff/MILVakar
