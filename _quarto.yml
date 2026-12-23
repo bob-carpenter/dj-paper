@@ -1,8 +1,7 @@
 project:
   type: default
   render:
-    - template-computo-python.qmd
-    - README.qmd
+    - paper.qmd
 
 title: "JAX à la Stan"
 subtitle: Bayesian modeling directly in Python
@@ -11,6 +10,14 @@ author:
     email: bward@flatironinstitute.org
     url: https://brianward.dev
     orcid: 0000-0002-9841-3342
+    affiliations:
+      - name: Flatiron Institute
+        department: Center for Computational Mathematics
+        url: https://www.simonsfoundation.org/flatiron/center-for-computational-mathematics/
+  - name: Stefan Kienle
+    email: skienle@flatironinstitute.org
+    url: https://stekien.github.io
+    orcid: 0009-0007-4986-2962
     affiliations:
       - name: Flatiron Institute
         department: Center for Computational Mathematics
