@@ -698,18 +698,18 @@ inline auto log_prob(Vector<T>& params) const {
   Accumulator<T> accum;
 
   // transpiled parameters block
-  T log_jacobian;
-  Deserializer<T> in(params)
+  T log_jacobian(0.0);
+  Deserializer<T> in(params);
   auto alpha = in.template read<T>();
   auto beta = in.template read<Vector<T>>(P);
-  auto sigma = in__.template read_constrain_lb<T, jacobian>(0, log_jacobian);
+  auto sigma = in.template read_constrain_lb<T, jacobian>(0, log_jacobian);
   accum.add(log_jacobian);
 
   // transpiled model block
   accum.add(normal_lpdf<propto>(alpha, 0, 5));
   accum.add(normal_lpdf<propto>(beta, 0, 2.5));
   accum.add(exponential_lpdf<propto>(sigma, 0.5));
-  accum.add(normal_lpdf<propto>(y, add(alpha, multiply(beta, x))), sigma);
+  accum.add(normal_lpdf<propto>(y, add(alpha, multiply(x, beta)), sigma));
 
   return accum.sum();
 }
@@ -717,7 +717,7 @@ inline auto log_prob(Vector<T>& params) const {
 
 The `read` methods of the deserializer read the next variable from the sequence of parameters, perform any necessary constraining transform and add any Jacobian adjustment to `lp`, controlled by the flag `jacobian`.  Arithmetic in the Stan program is replaced with overloaded internal library calls `add` and `multiply` which can handle vectors and scalars.  There is implicit broadcasting and internal summation in the `normal_lpdf` log density function.  When applied to a vector like `beta` or `y`, it sums the log densities of the components, broadcasting any scalar arguments as necessary.  The accumulator collects terms and then its method `sum` returns a flattened autodiff tree with a single root pointing to all the terms with implicit unit derivatives.
 
-To support the changes of variables for reporting constrained output, the compiled C++ code exposes the constraining transform and its Jacobians. For initialization from constrained parameters, there is a matching unconstraining transform.  The model class also supplies methods for determining the shape and names of the constrained and unconstrained parameters.
+To support the changes of variables used in log density evaluation and output generation, the compiled C++ code exposes the constraining transform and its Jacobians.  For initialization from constrained parameters, there is a matching unconstraining transform.  The model class also supplies methods for determining the shape and names of the constrained and unconstrained parameters.
 
 The final component of a compiled Stan model is a function to perform predictive inference as defined by the generated quantities block (this can also be done post-hoc with a new program and generated quantities block).  In particular, the model compiles a generated quantities function `write()` that takes a random number generator and produces the output defined in the generated quantities block purely by forward sampling without the need for any automatic differentiation.
 
