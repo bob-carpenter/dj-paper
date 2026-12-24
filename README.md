@@ -1,10 +1,11 @@
 # JAX à la Stan
-Brian Ward, Matthijs Vákár, Mitzi Morris, Andrew Gelman, Bob Carpenter
-2026-02-18
+Brian Ward, Stefan Kienle, Matthijs Vákár, Mitzi Morris, Andrew Gelman, Bob Carpenter
+2026-03-03
 
 ### Authors
 
 - [Brian Ward](https://brianward.dev) (Flatiron Institute)
+- [Sefan Kienle](https://stekien.github.io) (Flatiron Institute)
 - [Matthijs Vákár](https://www.uu.nl/staff/MILVakar) (Utrecht
   University)
 - [Mitzi Morris](https://mitzimorris.github.io) (Independent Contractor)
@@ -21,8 +22,8 @@ License](https://i.creativecommons.org/l/by/4.0/80x15.png)](http://creativecommo
 
 We introduce a methodology for coding Bayesian statistical models in
 Python with JAX that follows the design pattern of the Stan
-probabilistic programming language. This allows a direct, line-by-line
-translation into JAX of all of the courses, textbooks, and case studies
+probabilistic programming language. This allows a direct translation
+into JAX of all of the courses, textbooks, and case studies
 for Stan across the physical, biological, and social sciences,
 engineering, business, health, education, policy, economics, and sports.
 It also provides a transparent framework for further model development.
